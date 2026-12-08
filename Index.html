@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>香港即時天氣與警告監控儀表板</title>
+  <style>
+    :root {
+      --bg-color: #0b132b;
+      --card-bg: #1c2541;
+      --accent: #48cae4;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --border: #3a506b;
+      --warning-bg: #450a0a;
+      --warning-border: #ef4444;
+      --danger: #ef4444;
+      --success: #10b981;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang HK", "Microsoft JhengHei", sans-serif;
+      background-color: var(--bg-color);
+      color: var(--text);
+      padding: 20px;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 1fr 1.6fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 900px) {
+      .container { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+    }
+
+    .header-bar {
+      grid-column: 1 / -1;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .controls-wrapper {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      background: #0077b6;
+      color: white;
+      border: none;
+      padding: 9px 15px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    button:hover { background: #023e8a; }
+    button:disabled { background: #475569; cursor: not-allowed; }
+    
+    .btn-secondary { background: #334155; }
+    .btn-secondary:hover { background: #475569; }
+
+    select.mode-select {
+      background: #0b132b;
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      border-radius: 6px;
+      font-size: 13px;
+      outline: none;
+    }
+
+    /* 狀態標籤 */
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+    }
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #94a3b8;
+    }
+    .status-dot.online { background: #10b981; }
+    .status-dot.offline { background: #ef4444; animation: pulse 1.5s infinite; }
+
+    @keyframes pulse {
+      0% { opacity: 1; }
+      50% { opacity: 0.3; }
+      100% { opacity: 1; }
+    }
+
+    /* 警告區域 */
+    .warning-section {
+      grid-column: 1 / -1;
+      border: 1px solid var(--border);
+      transition: all 0.3s ease;
+    }
+    .warning-section.active {
+      border-color: var(--warning-border);
+      background: var(--warning-bg);
+    }
+    .warning-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .warn-pill {
+      background: #dc2626;
+      color: white;
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-weight: bold;
+      font-size: 14px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+    }
+    .warn-pill.amber { background: #d97706; }
+    .warn-pill.red { background: #dc2626; }
+    .warn-pill.black { background: #18181b; border: 1px solid #71717a; }
+    .warn-pill.tc { background: #ea580c; }
+    .warn-pill.hot { background: #e11d48; }
+
+    /* 天氣概況與分區選擇 */
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    select.station-select {
+      background: #0b132b;
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 14px;
+      outline: none;
+    }
+
+    .weather-display-row {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin: 15px 0;
+    }
+    .weather-icon-wrap {
+      display: flex;
+      gap: 6px;
+    }
+    .weather-icon-img {
+      width: 64px;
+      height: 64px;
+      filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));
+    }
+    .temp-large {
+      font-size: 46px;
+      font-weight: bold;
+      color: var(--accent);
+    }
+    
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 15px;
+    }
+    .metric-item {
+      background: #0b132b88;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+    }
+    .metric-item.highlight {
+      border: 1px solid #0284c7;
+      background: #082f4944;
+    }
+    .metric-item.danger {
+      border: 1px solid #ef4444;
+      background: #ef444422;
+    }
+    .metric-value { font-size: 16px; font-weight: bold; color: var(--text); margin-top: 2px; }
+
+    /* 9天天氣預報 */
+    .forecast-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .forecast-day {
+      background: #0b132b88;
+      border-radius: 8px;
+      padding: 12px 8px;
+      text-align: center;
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .forecast-date { font-weight: bold; color: var(--text-muted); }
+    .forecast-temp { color: var(--accent); font-weight: bold; margin: 4px 0; }
+    .forecast-icon { width: 36px; height: 36px; margin: 4px 0; }
+
+    /* 特別天氣提示 */
+    .bulletin-box {
+      font-size: 13px;
+      color: #cbd5e1;
+      white-space: pre-wrap;
+      line-height: 1.6;
+      background: #0b132b88;
+      padding: 14px;
+      border-radius: 8px;
+      max-height: 250px;
+      overflow-y: auto;
+    }
+    .bulletin-badge {
+      display: inline-block;
+      background: #0284c7;
+      color: white;
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      margin-bottom: 6px;
+      font-weight: bold;
+    }
+
+    /* 警告歷程 Log */
+    .log-box {
+      background: #0b132b88;
+      padding: 12px;
+      border-radius: 8px;
+      max-height: 160px;
+      overflow-y: auto;
+      font-size: 13px;
+      line-height: 1.6;
+      font-family: monospace;
+      color: #94a3b8;
+    }
+    .log-item {
+      padding: 3px 0;
+      border-bottom: 1px dashed #1e293b;
+    }
+    .log-item.issued { color: #f87171; }
+    .log-item.cancelled { color: #34d399; }
+
+    .muted { color: var(--text-muted); }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <!-- 頂部控制列 -->
+  <div class="card header-bar">
+    <div>
+      <h2 style="font-size: 20px;">香港天氣即時監控儀表板</h2>
+      <div class="status-badge">
+        <span id="status-dot" class="status-dot"></span>
+        <span id="status-text" class="muted">狀態：未啟動背景輪詢</span>
+      </div>
+    </div>
+    
+    <div class="controls-wrapper">
+      <!-- 警報模式切換 -->
+      <select id="audio-mode-select" class="mode-select" title="選擇警報提示模式">
+        <option value="speech">🗣️ 廣東話語音播報</option>
+        <option value="beep">🔔 蜂鳴提示音</option>
+        <option value="mute">🔇 靜音模式 (僅彈窗)</option>
+      </select>
+
+      <button id="test-btn" class="btn-secondary">🔔 測試警報</button>
+      <button id="start-btn">啟動每分鐘自動監控與通知</button>
+    </div>
+  </div>
+
+  <!-- 天氣警告區 -->
+  <div id="warning-card" class="card warning-section">
+    <h3 style="font-size: 16px;">⚠️ 生效中天氣警告</h3>
+    <div id="warning-list" class="warning-tags">
+      <span class="muted" style="font-size: 14px;">現時沒有生效中的天氣警告</span>
+    </div>
+  </div>
+
+  <!-- 現時天氣與分區選擇 -->
+  <div class="card">
+    <div class="section-header">
+      <h3>現時天氣觀測</h3>
+      <select id="station-select" class="station-select">
+        <option value="京士柏">京士柏</option>
+      </select>
+    </div>
+
+    <div class="weather-display-row">
+      <div id="weather-icon-container" class="weather-icon-wrap"></div>
+      <div>
+        <div id="current-temp" class="temp-large">--°C</div>
+        <div id="station-label" style="font-size: 13px; color: var(--text-muted);">選擇地區：京士柏</div>
+      </div>
+    </div>
+
+    <div class="metrics-grid">
+      <div class="metric-item highlight">香港暑熱指數 (HKHI)<div id="current-hkhi" class="metric-value">--</div></div>
+      <div class="metric-item highlight">濕球黑球溫度 (WBGT)<div id="current-wbgt" class="metric-value">--°C</div></div>
+      <div class="metric-item">分區/全港相對濕度<div id="current-humidity" class="metric-value">--%</div></div>
+      <div class="metric-item">紫外線指數 (京士柏)<div id="current-uv" class="metric-value">--</div></div>
+      <div id="rainfall-card" class="metric-item">過去一小時最高雨量<div id="max-rainfall" class="metric-value">-- mm</div></div>
+      <div class="metric-item">最後觀測時間<div id="record-time" class="metric-value">--:--</div></div>
+    </div>
+  </div>
+
+  <!-- 最新消息與特別天氣提示 -->
+  <div class="card">
+    <h3>天文台特別天氣提示 / 天氣概況</h3>
+    <div id="special-bulletin" class="bulletin-box" style="margin-top: 12px;">暫無特別天氣提示</div>
+  </div>
+
+  <!-- 未來 9 天預報 -->
+  <div class="card" style="grid-column: 1 / -1;">
+    <h3>未來 9 天天氣預報</h3>
+    <div id="forecast-container" class="forecast-grid">
+      <div class="muted">正在獲取九天天氣預測...</div>
+    </div>
+  </div>
+
+  <!-- 今日警告歷程日誌 Log -->
+  <div class="card" style="grid-column: 1 / -1;">
+    <div class="section-header">
+      <h3>📋 今日警告歷程記錄 (Log)</h3>
+      <button id="copy-log-btn" class="btn-secondary" style="padding: 4px 10px; font-size: 12px;">複製記錄</button>
+    </div>
+    <div id="warning-log-box" class="log-box">
+      <div class="muted">今日暫無警告變更記錄</div>
+    </div>
+  </div>
+</div>
+
+<script>
+  let activeWarningMap = new Map(); 
+  let isMonitoring = false;
+  let rawWeatherData = null;
+  let rainAlertSent = false;
+  let failedConsecutiveCount = 0; // 追蹤斷網重試次數
+  const warningHistory = [];
+
+  const WARNING_DICT = {
+    "TC1": "一號戒備信號",
+    "TC3": "三號強風信號",
+    "TC8NE": "八號東北烈風或暴風信號",
+    "TC8SE": "八號東南烈風或暴風信號",
+    "TC8NW": "八號西北烈風或暴風信號",
+    "TC8SW": "八號西南烈風或暴風信號",
+    "TC8": "八號烈風或暴風信號",
+    "TC9": "九號烈風或暴風風力增強信號",
+    "TC10": "十號颶風信號",
+    "WTCSGNL": "熱帶氣旋警告信號",
+    "WRAINA": "黃色暴雨警告信號",
+    "WRAINR": "紅色暴雨警告信號",
+    "WRAINB": "黑色暴雨警告信號",
+    "WRAIN": "暴雨警告信號",
+    "WTS": "雷暴警告",
+    "WFIRER": "紅色火災危險警告",
+    "WFIREY": "黃色火災危險警告",
+    "WFROST": "霜凍警告",
+    "WHOT": "酷熱天氣警告",
+    "WCOLD": "寒冷天氣警告",
+    "WMSGNL": "強烈季候風信號",
+    "WTMW": "海嘯警告",
+    "WL": "山泥傾瀉警告",
+    "WFNL": "新界北部水浸特別報告"
+  };
+
+  // 1. 蜂鳴提示音
+  function playAlertBeep(isCancel = false) {
+    try {
+      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+
+      if (isCancel) {
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(523.25, audioCtx.currentTime); // C5
+        osc.frequency.setValueAtTime(392.00, audioCtx.currentTime + 0.15); // G4
+      } else {
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(784, audioCtx.currentTime); // G5
+        osc.frequency.setValueAtTime(1046.5, audioCtx.currentTime + 0.18); // C6
+      }
+
+      gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.6);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.6);
+    } catch (e) {
+      console.warn("無法播放音效:", e);
+    }
+  }
+
+  // 2. 廣東話語音播報 (Web Speech API)
+  function speakCantonese(text) {
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel(); // 停止上一段播報
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = 'zh-HK'; // 指定廣東話
+      utterance.rate = 1.0;
+      utterance.pitch = 1.0;
+
+      // 優先選取廣東話語音庫
+      const voices = window.speechSynthesis.getVoices();
+      const hkVoice = voices.find(v => v.lang === 'zh-HK' || v.lang === 'yue-Hant-HK');
+      if (hkVoice) utterance.voice = hkVoice;
+
+      window.speechSynthesis.speak(utterance);
+    }
+  }
+
+  // 3. 統一聲音控制器 (依下拉設定決定是播報、蜂鳴還是靜音)
+  function triggerSoundAlert(speechText, isCancel = false) {
+    const mode = document.getElementById("audio-mode-select").value;
+    if (mode === "speech") {
+      speakCantonese(speechText);
+    } else if (mode === "beep") {
+      playAlertBeep(isCancel);
+    }
+    // mode === "mute" 則不作任何聲響
+  }
+
+  // 4. 桌面通知
+  function triggerNotification(title, text) {
+    if (Notification.permission === "granted") {
+      new Notification(title, {
+        body: text,
+        icon: "https://www.hko.gov.hk/images/common/logo.png"
+      });
+    }
+  }
+
+  // 5. 紀錄日誌
+  function appendLog(text, type = "issued") {
+    const timeStr = new Date().toLocaleTimeString();
+    const logEntry = `[${timeStr}] ${text}`;
+    warningHistory.unshift(logEntry);
+
+    const logBox = document.getElementById("warning-log-box");
+    const itemEl = document.createElement("div");
+    itemEl.className = `log-item ${type}`;
+    itemEl.textContent = logEntry;
+
+    if (logBox.querySelector(".muted")) {
+      logBox.innerHTML = "";
+    }
+    logBox.insertBefore(itemEl, logBox.firstChild);
+  }
+
+  // 6. 狀態列更新（支援斷網提示）
+  function updateNetworkStatus(isSuccess, message = "") {
+    const dot = document.getElementById("status-dot");
+    const text = document.getElementById("status-text");
+
+    if (!navigator.onLine) {
+      dot.className = "status-dot offline";
+      text.className = "status-badge";
+      text.style.color = "var(--danger)";
+      text.textContent = "🔴 電腦已斷線，無法更新天氣！";
+      return;
+    }
+
+    if (isSuccess) {
+      failedConsecutiveCount = 0;
+      dot.className = isMonitoring ? "status-dot online" : "status-dot";
+      text.className = "muted";
+      text.style.color = "";
+      text.textContent = message || `最後更新：${new Date().toLocaleTimeString()} (每 60 秒自動檢查)`;
+    } else {
+      failedConsecutiveCount++;
+      if (failedConsecutiveCount >= 2) {
+        dot.className = "status-dot offline";
+        text.style.color = "var(--danger)";
+        text.textContent = `⚠️ 天文台伺服器連線失敗 (重試第 ${failedConsecutiveCount} 次)`;
+      }
+    }
+  }
+
+  // 監聽瀏覽器自帶的斷網/連線事件
+  window.addEventListener('offline', () => updateNetworkStatus(false));
+  window.addEventListener('online', () => {
+    updateNetworkStatus(true, "網絡已恢復，正在重新同步數據...");
+    refreshAllData();
+  });
+
+  // 7. 抓取天氣警告 (包含 HSWW 及取消比對)
+  async function fetchWarnings() {
+    try {
+      const [hswwRes, warnsumRes, warnInfoRes] = await Promise.all([
+        fetch("https://data.weather.gov.hk/weatherAPI/opendata/hsww.php?lang=tc").catch(() => null),
+        fetch("https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=warnsum&lang=tc").catch(() => null),
+        fetch("https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=warningInfo&lang=tc").catch(() => null)
+      ]);
+      
+      const hswwData = hswwRes ? await hswwRes.json().catch(() => null) : null;
+      const warnsum = warnsumRes ? await warnsumRes.json().catch(() => null) : null;
+      const warnInfo = warnInfoRes ? await warnInfoRes.json().catch(() => null) : null;
+
+      const warningCard = document.getElementById("warning-card");
+      const warningList = document.getElementById("warning-list");
+      const currentMap = new Map();
+
+      // 解析 HSWW 勞工處工作暑熱警告
+      if (hswwData && hswwData.hsww) {
+        const item = hswwData.hsww;
+        const level = (item.warningLevel || "").toUpperCase();
+        const action = (item.actionCode || "").toUpperCase();
+
+        if (action !== "CANCEL" && level !== "" && level !== "CANCEL") {
+          let heatName = "黃色工作暑熱警告";
+          if (level.includes("RED") || level.includes("紅")) heatName = "紅色工作暑熱警告";
+          else if (level.includes("BLACK") || level.includes("黑")) heatName = "黑色工作暑熱警告";
+
+          currentMap.set(heatName, {
+            name: heatName,
+            action: action || "ISSUE",
+            time: item.issueTime || item.effectiveTime || new Date().toISOString()
+          });
+        }
+      }
+
+      // 解析 warnsum
+      if (warnsum && typeof warnsum === "object") {
+        for (const [k, v] of Object.entries(warnsum)) {
+          if (!v || v.actionCode === "CANCEL") continue;
+          const code = v.code || k;
+          const name = WARNING_DICT[code] || v.name || code;
+          if (!currentMap.has(name)) {
+            currentMap.set(name, {
+              name: name,
+              action: v.actionCode || "ISSUE",
+              time: v.issueTime || v.updateTime
+            });
+          }
+        }
+      }
+
+      // 解析 warningInfo
+      if (warnInfo && Array.isArray(warnInfo.details)) {
+        warnInfo.details.forEach(item => {
+          if (item.actionCode === "CANCEL") return;
+          const code = item.subtype || item.warningStatementCode || "";
+          const name = WARNING_DICT[code] || item.name || code;
+          if (!currentMap.has(name)) {
+            currentMap.set(name, {
+              name: name,
+              action: item.actionCode || "ISSUE",
+              time: item.updateTime
+            });
+          }
+        });
+      }
+
+      // 發出新警告判斷
+      currentMap.forEach((warn, name) => {
+        if (!activeWarningMap.has(name)) {
+          const speechMsg = name.includes("工作暑熱") 
+            ? `勞工處發出${name}，請留意休息安排` 
+            : `天文台發出${name}`;
+          triggerSoundAlert(speechMsg, false);
+
+          const alertTitle = name.includes("工作暑熱") ? "⚠️ 勞工處工作暑熱警告生效" : "⚠️ 天文台警告生效";
+          triggerNotification(alertTitle, `【${name}】現已生效，請留意最新防禦措施！`);
+          appendLog(`發出警告：${name}`, "issued");
+        }
+      });
+
+      // 警告取消判斷
+      activeWarningMap.forEach((warn, name) => {
+        if (!currentMap.has(name)) {
+          triggerSoundAlert(`${name}已經取消`, true);
+          triggerNotification("🟢 天氣警告已解除", `【${name}】現已取消。`);
+          appendLog(`取消警告：${name}`, "cancelled");
+        }
+      });
+
+      // 畫面渲染
+      if (currentMap.size > 0) {
+        warningCard.classList.add("active");
+        let html = "";
+
+        currentMap.forEach(warn => {
+          let pillClass = "warn-pill";
+          const title = warn.name;
+
+          if (title.includes("工作暑熱")) {
+            if (title.includes("黃色")) pillClass += " amber";
+            else if (title.includes("紅色")) pillClass += " red";
+            else if (title.includes("黑色")) pillClass += " black";
+          } else {
+            if (title.includes("黃色")) pillClass += " amber";
+            else if (title.includes("紅色")) pillClass += " red";
+            else if (title.includes("黑色")) pillClass += " black";
+            else if (title.includes("號") || title.includes("熱帶氣旋")) pillClass += " tc";
+            else if (title.includes("酷熱")) pillClass += " hot";
+          }
+
+          const timeStr = warn.time ? new Date(warn.time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : "";
+          const prefixIcon = title.includes("工作暑熱") ? "👷" : "🚨";
+          html += `<div class="${pillClass}">${prefixIcon} ${title} <span style="font-size:11px; opacity:0.85;">(${timeStr})</span></div>`;
+        });
+
+        warningList.innerHTML = html;
+      } else {
+        warningCard.classList.remove("active");
+        warningList.innerHTML = `<span class="muted" style="font-size: 14px;">現時沒有生效中的天氣警告</span>`;
+      }
+
+      activeWarningMap = currentMap;
+      return true;
+    } catch (err) {
+      console.error("警告抓取失敗:", err);
+      return false;
+    }
+  }
+
+  // 8. 抓取現時天氣 (rhrread)
+  async function fetchCurrentWeather() {
+    try {
+      const res = await fetch("https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=rhrread&lang=tc");
+      rawWeatherData = await res.json();
+
+      populateStationDropdown(rawWeatherData);
+      updateSelectedStationWeather();
+
+      const iconWrap = document.getElementById("weather-icon-container");
+      if (rawWeatherData.icon && rawWeatherData.icon.length > 0) {
+        iconWrap.innerHTML = rawWeatherData.icon.map(iconId => 
+          `<img class="weather-icon-img" src="https://www.hko.gov.hk/images/HKOWxIconOutline/pic${iconId}.png" alt="天氣圖示 ${iconId}" title="圖示編號: ${iconId}">`
+        ).join("");
+      }
+
+      if (rawWeatherData.uvindex && rawWeatherData.uvindex.data && rawWeatherData.uvindex.data.length > 0) {
+        const uv = rawWeatherData.uvindex.data[0];
+        document.getElementById("current-uv").textContent = `${uv.value} (${uv.desc || "正常"})`;
+      } else {
+        document.getElementById("current-uv").textContent = "無 / 夜間";
+      }
+
+      // 雨量檢查
+      const rainCard = document.getElementById("rainfall-card");
+      if (rawWeatherData.rainfall && rawWeatherData.rainfall.data) {
+        const rainData = rawWeatherData.rainfall.data.map(r => r.max || 0);
+        const maxRain = Math.max(...rainData, 0);
+        document.getElementById("max-rainfall").textContent = `${maxRain} mm`;
+
+        if (maxRain >= 30) {
+          rainCard.classList.add("danger");
+          if (!rainAlertSent) {
+            triggerSoundAlert("注意，部分地區錄得每小時超過30毫米大雨", false);
+            triggerNotification("🌧️ 局部地區大雨警示", `全港最高錄得每小時 ${maxRain}mm 雨量，請留意局部積水！`);
+            appendLog(`局部地區暴雨超標：最高錄得 ${maxRain}mm`, "issued");
+            rainAlertSent = true;
+          }
+        } else {
+          rainCard.classList.remove("danger");
+          rainAlertSent = false;
+        }
+      }
+
+      if (rawWeatherData.recordTime) {
+        const timeObj = new Date(rawWeatherData.recordTime);
+        document.getElementById("record-time").textContent = timeObj.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+      }
+      return true;
+    } catch (err) {
+      console.error("現時天氣抓取失敗:", err);
+      return false;
+    }
+  }
+
+  // 9. 更新暑熱指數與 WBGT
+  function updateHeatDisplay() {
+    const selectedPlace = document.getElementById("station-select") ? document.getElementById("station-select").value : "京士柏";
+    let hkhiText = "--";
+    let wbgtText = "--";
+
+    if (rawWeatherData) {
+      if (rawWeatherData.hkhi && Array.isArray(rawWeatherData.hkhi.data) && rawWeatherData.hkhi.data.length > 0) {
+        hkhiText = rawWeatherData.hkhi.data[0].value ?? "--";
+      }
+      if (rawWeatherData.wbgt && Array.isArray(rawWeatherData.wbgt.data) && rawWeatherData.wbgt.data.length > 0) {
+        const match = rawWeatherData.wbgt.data.find(d => d.place === selectedPlace) || rawWeatherData.wbgt.data.find(d => d.place.includes("京士柏")) || rawWeatherData.wbgt.data[0];
+        if (match && match.value) {
+          wbgtText = `${match.value}°C` + (match.place === selectedPlace ? "" : ` (${match.place})`);
+        }
+      }
+
+      if ((hkhiText === "--" || wbgtText === "--") && rawWeatherData.temperature && Array.isArray(rawWeatherData.temperature.data)) {
+        const kpTemp = rawWeatherData.temperature.data.find(d => d.place.includes("京士柏")) || rawWeatherData.temperature.data[0];
+        const humVal = (rawWeatherData.humidity && rawWeatherData.humidity.data && rawWeatherData.humidity.data.length > 0) ? rawWeatherData.humidity.data[0].value : 70;
+        
+        if (kpTemp) {
+          const T = kpTemp.value;
+          const RH = humVal;
+          if (hkhiText === "--") {
+            const estHKHI = (0.58 * T + 0.08 * (T * (RH / 100)) + 4.5).toFixed(1);
+            hkhiText = `${estHKHI} (即時測算)`;
+          }
+          if (wbgtText === "--") {
+            const estWBGT = (0.7 * (T * (RH / 100) * 0.4 + 10) + 0.3 * T).toFixed(1);
+            wbgtText = `${estWBGT}°C (京士柏測算)`;
+          }
+        }
+      }
+    }
+
+    document.getElementById("current-hkhi").textContent = hkhiText !== "--" ? hkhiText : "現時無數據";
+    document.getElementById("current-wbgt").textContent = wbgtText !== "--" ? wbgtText : "暫無觀測";
+  }
+
+  // 10. 分區選單
+  function populateStationDropdown(data) {
+    if (!data || !data.temperature || !data.temperature.data) return;
+    const select = document.getElementById("station-select");
+    const savedPlace = localStorage.getItem("hko_pref_station") || "京士柏";
+    const currentVal = select.value || savedPlace;
+
+    const stations = data.temperature.data.map(item => item.place);
+    select.innerHTML = stations.map(name => 
+      `<option value="${name}" ${name === currentVal ? "selected" : ""}>${name}</option>`
+    ).join("");
+  }
+
+  function updateSelectedStationWeather() {
+    if (!rawWeatherData || !rawWeatherData.temperature) return;
+    const select = document.getElementById("station-select");
+    const selectedPlace = select.value || "京士柏";
+    
+    localStorage.setItem("hko_pref_station", selectedPlace);
+
+    const tempObj = rawWeatherData.temperature.data.find(d => d.place === selectedPlace);
+    if (tempObj) {
+      document.getElementById("current-temp").textContent = `${tempObj.value}°C`;
+      document.getElementById("station-label").textContent = `觀測站：${selectedPlace}`;
+    }
+
+    let humidityVal = "--";
+    if (rawWeatherData.humidity && rawWeatherData.humidity.data) {
+      const placeHumid = rawWeatherData.humidity.data.find(h => h.place === selectedPlace);
+      humidityVal = placeHumid ? placeHumid.value : rawWeatherData.humidity.data[0].value;
+    }
+    document.getElementById("current-humidity").textContent = `${humidityVal}%`;
+
+    updateHeatDisplay();
+  }
+
+  document.getElementById("station-select").addEventListener("change", () => {
+    updateSelectedStationWeather();
+  });
+
+  // 11. 特別天氣提示、風暴消息與概況
+  async function fetchSpecialBulletins() {
+    const bulletinEl = document.getElementById("special-bulletin");
+    let html = "";
+
+    try {
+      const [warnInfoRes, swtRes, flwRes] = await Promise.all([
+        fetch("https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=warningInfo&lang=tc"),
+        fetch("https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=swt&lang=tc"),
+        fetch("https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=flw&lang=tc")
+      ]);
+
+      const warnInfo = await warnInfoRes.json();
+      const swtData = await swtRes.json();
+      const flwData = await flwRes.json();
+
+      if (warnInfo.details && Array.isArray(warnInfo.details)) {
+        const tcDetails = warnInfo.details.filter(item => 
+          (item.warningStatementCode && item.warningStatementCode.includes("TC")) ||
+          (item.subtype && item.subtype.includes("TC"))
+        );
+
+        if (tcDetails.length > 0) {
+          html += `<div class="bulletin-badge" style="background:#ea580c;">🌀 最新熱帶氣旋詳細報告</div>\n`;
+          tcDetails.forEach(tc => {
+            if (tc.contents && tc.contents.length > 0) {
+              html += tc.contents.join("\n") + "\n\n";
+            }
+          });
+        }
+      }
+
+      if (swtData.swt && Array.isArray(swtData.swt) && swtData.swt.length > 0) {
+        html += `<div class="bulletin-badge" style="background:#dc2626;">🚨 實時特別天氣提示</div>\n`;
+        html += swtData.swt.map(s => `• ${s.desc}`).join("\n\n") + "\n\n";
+      }
+
+      if (flwData.tcInfo && flwData.tcInfo.trim() !== "") {
+        html += `<div class="bulletin-badge" style="background:#ea580c;">🌀 熱帶氣旋概況</div>\n${flwData.tcInfo}\n\n`;
+      }
+      if (flwData.generalSituation && flwData.generalSituation.trim() !== "") {
+        html += `<div class="bulletin-badge">天氣概況</div>\n${flwData.generalSituation}\n\n`;
+      }
+      if (flwData.forecastDesc && flwData.forecastDesc.trim() !== "") {
+        html += `<div class="bulletin-badge">今日天氣預測</div>\n${flwData.forecastDesc}\n\n`;
+      }
+      if (flwData.outlook && flwData.outlook.trim() !== "") {
+        html += `<div class="bulletin-badge">天氣展望</div>\n${flwData.outlook}`;
+      }
+      bulletinEl.innerHTML = html.trim() ? html.trim() : "現時天文台沒有發布特別天氣提示或風暴消息，天氣大致穩定。";
+      return true;
+    } catch (e) {
+      console.warn("天氣概況抓取失敗:", e);
+      return false;
+    }
+  }
+
+  // 12. 九天天氣預報
+  async function fetch9DayForecast() {
+    try {
+      const res = await fetch("https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=fnd&lang=tc");
+      const data = await res.json();
+
+      const container = document.getElementById("forecast-container");
+      if (data.weatherForecast && Array.isArray(data.weatherForecast)) {
+        container.innerHTML = data.weatherForecast.map(f => {
+          const month = f.forecastDate.substring(4, 6);
+          const day = f.forecastDate.substring(6, 8);
+          return `
+            <div class="forecast-day">
+              <div class="forecast-date">${month}/${day} (${f.week.replace('星期', '周')})</div>
+              <img class="forecast-icon" src="https://www.hko.gov.hk/images/HKOWxIconOutline/pic${f.ForecastIcon}.png" alt="預報圖示">
+              <div class="forecast-temp">${f.forecastMintemp.value}° - ${f.forecastMaxtemp.value}°C</div>
+              <div class="muted">${f.forecastMinrh.value}-${f.forecastMaxrh.value}%</div>
+              <div style="margin-top: 4px; font-size: 11px; color: #cbd5e1;">${f.forecastWeather}</div>
+            </div>
+          `;
+        }).join("");
+      }
+      return true;
+    } catch (err) {
+      console.error("預報更新失敗:", err);
+      return false;
+    }
+  }
+
+  // 13. 總更新排程 (含斷網容錯判定)
+  async function refreshAllData() {
+    const results = await Promise.all([
+      fetchWarnings(),
+      fetchCurrentWeather(),
+      fetchSpecialBulletins(),
+      fetch9DayForecast()
+    ]);
+
+    const isAllOk = results.every(res => res === true);
+    updateNetworkStatus(isAllOk);
+  }
+
+  // 模擬測試警報
+  document.getElementById("test-btn").addEventListener("click", async () => {
+    if (Notification.permission !== "granted") {
+      await Notification.requestPermission();
+    }
+    triggerSoundAlert("這是天氣警報系統測試，音效與通知運作正常", false);
+    triggerNotification("🔔 警報測試成功", "這是一則測試通知，音效、語音播報與彈窗運作正常！");
+    appendLog("執行警報測試：音效、語音與彈窗正常", "issued");
+  });
+
+  // 複製日誌
+  document.getElementById("copy-log-btn").addEventListener("click", () => {
+    if (warningHistory.length === 0) {
+      alert("目前尚無記錄可複製！");
+      return;
+    }
+    navigator.clipboard.writeText(warningHistory.join("\n")).then(() => {
+      alert("✅ 已將今日警告記錄複製到剪貼簿！");
+    });
+  });
+
+  // 記憶警報模式偏好
+  const savedAudioMode = localStorage.getItem("hko_pref_audio_mode");
+  if (savedAudioMode) {
+    document.getElementById("audio-mode-select").value = savedAudioMode;
+  }
+  document.getElementById("audio-mode-select").addEventListener("change", (e) => {
+    localStorage.setItem("hko_pref_audio_mode", e.target.value);
+  });
+
+  // 啟動監控按鈕
+  document.getElementById("start-btn").addEventListener("click", async () => {
+    if (Notification.permission !== "granted") {
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") {
+        alert("請允許桌面通知權限以接收彈窗警告！");
+        return;
+      }
+    }
+
+    // 解鎖音效上下文
+    triggerSoundAlert("監控系統已成功啟動", false);
+
+    if (!isMonitoring) {
+      isMonitoring = true;
+      document.getElementById("start-btn").disabled = true;
+      document.getElementById("start-btn").textContent = "🟢 監控中 (每 60 秒自動檢查)";
+      
+      refreshAllData();
+      setInterval(refreshAllData, 60 * 1000);
+    }
+  });
+
+  // 頁面載入後先進行一次靜默初始抓取
+  refreshAllData();
+</script>
+
+</body>
+</html>
